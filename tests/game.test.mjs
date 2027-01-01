@@ -68,3 +68,31 @@ test('store, clock and streak', () => {
   assert.equal(streakNow(s, '2027-01-02'), 2); assert.equal(streakNow(s, '2027-01-03'), 0);
   assert.equal(addToStreak(s, '2027-01-05').count, 1);
 });
+
+test('a loss that opened tiles over a wrong pin still comes back after a reload', () => {
+  let seen = 0;
+  for (let k = 0; k < 400; k++) {
+    const g = newGame('small', `buried${k}`); dig(g, 31);
+    for (const i of [...g.open.keys()].filter((t) => g.open[t] && g.field.near[t])) {
+      const b = unpack('small', pack(g)), near = neighbours(7, 9), rest = near[i].filter((c) => !b.open[c]);
+      const blank = rest.find((c) => !b.field.near[c] && !b.field.isMine[c]);
+      if (blank === undefined) continue;
+      const wrong = rest.filter((c) => c !== blank && !b.field.isMine[c]).slice(0, b.field.near[i]);
+      if (wrong.length !== b.field.near[i]) continue;
+      for (const c of wrong) pin(b, c);
+      dig(b, i);
+      if (b.state !== 'lost') continue;
+      seen++;
+      assert.ok(unpack('small', pack(b)), 'dropped');
+    }
+  }
+  assert.ok(seen > 5, `only ${seen} cases`);
+});
+
+test('trying again keeps count of hints and tries; a win leaves no mines', () => {
+  const g = dailyGame('2026-12-31'); hint(g); dig(g, mineOf(g));
+  const b = again(g);
+  assert.equal(b.hints, 1); assert.equal(b.tries, 2);
+  assert.equal(minesLeft(clear(b)), 0);
+  assert.equal(addToStreak({ last: '2027-01-01', count: 3 }, '2026-12-31').count, 3, 'finishing an older day late changes nothing');
+});

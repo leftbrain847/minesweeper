@@ -32,6 +32,7 @@ for (const [name, size] of Object.entries(SIZES)) {
         assert.equal(f.isMine[h.tile], 0);
         assert.equal(open[h.tile], 0);
         assert.ok(h.why.every((w) => open[w]));
+        assert.ok(h.total || h.why.length, 'says where to look');
         // digs in any order, lucky ones included, never leave the player needing a guess
         spread(f, open, rand() < 0.5 ? h.tile : safe[Math.floor(rand() * safe.length)]);
       }

@@ -18,7 +18,8 @@ const TEXT = {
   won: (g) => `Field clear in ${clock(g.ms)}${g.hints ? `, ${g.hints} hint${g.hints > 1 ? 's' : ''}` : ''}`,
   lost: 'That was a mine.',
   hint: 'Ringed tile is safe. See the marked numbers.',
-  hintTotal: 'Ringed tile is safe. Count the mines left.',
+  hintTotal: 'Ringed tile is safe. Count all the mines left.',
+  hintBoth: 'Ringed tile is safe. Use the mark and mines left.',
   needDig: 'Dig a tile first.',
 };
 
@@ -50,6 +51,7 @@ function load(mode, g) {
   setTool('dig');
   fit(); startClock(); save(); refresh();
 }
+const replay = () => (game.mode === 'daily' && game.seed !== dailySeed(dayKey()) ? dailyGame(dayKey()) : again(game)); // past midnight, Today moves on
 const freshGame = (mode) => newGame(mode, `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
 function fit() {
@@ -148,7 +150,7 @@ function act(i, how) {
   }
   if (game.state === 'won') {
     if (game.mode === 'daily') store.streak = addToStreak(store.streak, game.seed.slice(dailySeed('').length));
-    else if (!game.hints && game.ms < (store.best[game.mode] ?? Infinity)) store.best[game.mode] = Math.max(1, Math.round(game.ms));
+    else if (!game.hints && game.tries === 1 && game.ms < (store.best[game.mode] ?? Infinity)) store.best[game.mode] = Math.max(1, Math.round(game.ms));
   }
   save(); refresh();
 }
@@ -159,8 +161,10 @@ const at = (e) => {
   return x >= 0 && y >= 0 && x < game.size.cols && y < game.size.rows ? y * game.size.cols + x : -1;
 };
 const endPress = () => { clearTimeout(press?.timer); press = null; };
+let pointer = ''; // a touch hold also raises contextmenu on some phones: only a mouse's counts
 canvas.addEventListener('pointerdown', (e) => {
-  if (press || e.button > 0) { endPress(); return; } // a second finger cancels
+  pointer = e.pointerType;
+  if (press || e.button > 0 || e.ctrlKey) { endPress(); return; } // a second finger cancels
   const i = at(e);
   if (i < 0) return;
   cursor = -1;
@@ -169,7 +173,7 @@ canvas.addEventListener('pointerdown', (e) => {
 addEventListener('pointermove', (e) => { if (press?.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > UI.moveCancelPx) endPress(); });
 addEventListener('pointerup', (e) => { if (press?.id === e.pointerId) { const { i } = press; endPress(); act(i, tool); } });
 addEventListener('pointercancel', endPress);
-canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); if (e.pointerType !== 'touch' && e.button === 2) { const i = at(e); if (i >= 0) act(i, 'pin'); } });
+canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); if (pointer === 'mouse') { const i = at(e); if (i >= 0) act(i, 'pin'); } });
 canvas.addEventListener('keydown', (e) => {
   const { cols, rows } = game.size, step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   const key = e.key.toLowerCase();
@@ -194,7 +198,7 @@ $('hint').addEventListener('click', () => {
   shown = hint(game);
   if (!shown) { refresh(game.field ? undefined : TEXT.needDig); return; }
   hintTimer = setTimeout(() => { clearHint(); refresh(); }, UI.hintMs);
-  save(); refresh(shown.why.length ? TEXT.hint : TEXT.hintTotal);
+  save(); refresh(!shown.total ? TEXT.hint : shown.why.length ? TEXT.hintBoth : TEXT.hintTotal);
 });
 $('new').addEventListener('click', () => {
   if (game.state === 'playing' && !sureTimer) { // a second tap confirms, so a slip doesn't lose the field
@@ -202,12 +206,12 @@ $('new').addEventListener('click', () => {
     sureTimer = setTimeout(() => { sureTimer = 0; refresh(); }, UI.sureMs);
     return;
   }
-  load(game.mode, game.mode === 'daily' ? again(game) : freshGame(game.mode));
+  load(game.mode, game.mode === 'daily' ? replay() : freshGame(game.mode));
 });
-$('retry').addEventListener('click', () => load(game.mode, again(game)));
+$('retry').addEventListener('click', () => load(game.mode, replay()));
 $('next').addEventListener('click', () => (game.mode === 'daily' ? load('medium') : load(game.mode, freshGame(game.mode))));
 $('share').addEventListener('click', async () => {
-  const text = `Clear Field, ${game.seed.slice(dailySeed('').length)}: ${clock(game.ms)}, ${game.hints || 'no'} hint${game.hints === 1 ? '' : 's'}`;
+  const text = `Clear Field, ${game.seed.slice(dailySeed('').length)}: ${clock(game.ms)}, ${game.hints || 'no'} hint${game.hints === 1 ? '' : 's'}${game.tries > 1 ? `, try ${game.tries}` : ''}`;
   try {
     if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); refresh('Result copied'); }
   } catch (e) { if (e?.name !== 'AbortError') refresh('Sharing isn\'t available here'); }

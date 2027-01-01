@@ -44,6 +44,13 @@ dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; color: var(--ink)
 dialog::backdrop { background: rgba(0, 0, 0, .45); }
 dialog h2 { margin: 0 0 8px; font-size: 20px; } dialog p { margin: 0; } dialog ul { margin: 12px 0 18px; padding-left: 20px; } dialog li { margin: 6px 0; }
 dialog button { width: 100%; }
+/* Phone on its side: the field takes the full height on the left, everything else sits on the right. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app { max-width: 900px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); grid-template-rows: repeat(4, auto) 1fr; column-gap: 20px; padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+  .app > * { grid-column: 2; }
+  .stage { grid-column: 1; grid-row: 1 / -1; }
+  .bar { align-self: end; }
+}
 </style>
 </head>
 <body>
@@ -75,7 +82,7 @@ dialog button { width: 100%; }
     <li><b>Tap</b> to dig. <b>Hold</b> to pin a tile you think is a mine.</li>
     <li>Tap a number that has all its pins to dig everything else around it.</li>
     <li><b>You never have to guess.</b> Every field can be cleared by reasoning alone.</li>
-    <li><b>Hint</b> rings a tile you can work out is safe. Best times only count without hints.</li>
+    <li><b>Hint</b> rings a tile you can work out is safe. Best times count first tries without hints.</li>
     <li><b>Today</b> is the same field for everyone, new each day.</li>
   </ul>
   <form method="dialog"><button class="main">Got it</button></form>
@@ -135,10 +142,11 @@ function spread(field, open, from) {
 }
 
 // One round of reasoning from what is visible: open numbers, and mines already worked out. Reads `near` only where a
-// tile is open. Returns Maps of tile -> the numbers that show it. Simplest rule first:
+// tile is open. Returns Maps of tile -> the numbers that show it (TOTAL stands for the mine total). Simplest rule first:
 //   1. a number is used up, or has exactly enough covered tiles left (the mine total counts as a number too)
 //   2. two numbers compared: if B needs as many more mines than A as it has tiles of its own, those are mines and A's own tiles are safe
 //   3. the same comparison against the mine total
+const TOTAL = -1;
 function reason(field, open, known) {
   const { cols, rows, mines } = field, near = neighbours(cols, rows), n = cols * rows;
   const safe = new Map(), mine = new Map();
@@ -158,7 +166,7 @@ function reason(field, open, known) {
     else if (r.left === r.cells.length) mark(mine, r.cells, why);
   };
   for (const [i, r] of rule) simple(r, [i]);
-  simple(all, []);
+  simple(all, [TOTAL]);
   if (found()) return { safe, mine };
   const compare = (a, b, why) => {
     const bOnly = b.cells.filter((c) => !a.cells.includes(c));
@@ -174,7 +182,7 @@ function reason(field, open, known) {
     }
   }
   if (found()) return { safe, mine };
-  for (const [i, r] of rule) { compare(all, r, [i]); compare(r, all, [i]); }
+  for (const [i, r] of rule) { compare(all, r, [i, TOTAL]); compare(r, all, [i, TOTAL]); }
   return { safe, mine };
 }
 
@@ -183,7 +191,7 @@ function nextSafe(field, open) {
   const known = new Uint8Array(field.cols * field.rows);
   for (;;) {
     const { safe, mine } = reason(field, open, known);
-    if (safe.size) { const [tile, why] = safe.entries().next().value; return { tile, why }; }
+    if (safe.size) { const [tile, why] = safe.entries().next().value; return { tile, why: why.filter((w) => w !== TOTAL), total: why.includes(TOTAL) }; }
     if (!mine.size) return null;
     for (const c of mine.keys()) known[c] = 1;
   }
@@ -238,23 +246,25 @@ function dailyStart(size, seed) {
 // `start` null: the layout waits for the first dig, which is always safe.
 function newGame(mode, seed, start = null) {
   const size = SIZES[MODES[mode].size], n = size.cols * size.rows;
-  const g = { mode, seed, size, field: null, open: new Uint8Array(n), pins: new Uint8Array(n), state: 'ready', hit: -1, ms: 0, hints: 0 };
+  const g = { mode, seed, size, field: null, open: new Uint8Array(n), pins: new Uint8Array(n), state: 'ready', hit: -1, ms: 0, hints: 0, tries: 1 };
   if (start !== null) { g.field = makeField(size, seed, start); spread(g.field, g.open, start); }
   return g;
 }
 const dailyGame = (day) => newGame('daily', dailySeed(day), dailyStart(SIZES[MODES.daily.size], dailySeed(day)));
-const again = (g) => newGame(g.mode, g.seed, g.field ? g.field.start : null);
+// The same field from the top. Hints and tries carry over, so a result never claims more than it was.
+const again = (g) => Object.assign(newGame(g.mode, g.seed, g.field ? g.field.start : null), { hints: g.hints, tries: g.tries + 1 });
 
 const isOver = (g) => g.state === 'won' || g.state === 'lost';
-const minesLeft = (g) => (g.field ?? g.size).mines - g.pins.reduce((s, p) => s + p, 0);
+const minesLeft = (g) => (g.state === 'won' ? 0 : (g.field ?? g.size).mines - g.pins.reduce((s, p) => s + p, 0));
 
 function openTiles(g, tiles) {
   const opened = [];
   for (const t of tiles) {
-    if (g.field.isMine[t]) { g.state = 'lost'; g.hit = t; return opened; }
+    if (g.field.isMine[t]) { g.state = 'lost'; g.hit = t; break; }
     opened.push(...spread(g.field, g.open, t));
   }
   for (const t of opened) g.pins[t] = 0;
+  if (g.state === 'lost') return opened;
   let covered = 0;
   for (const o of g.open) covered += 1 - o;
   g.state = covered === g.field.mines ? 'won' : 'playing';
@@ -287,7 +297,7 @@ function hint(g) {
 }
 
 const bits = (a) => Array.from(a).join('');
-const pack = (g) => (g.field ? { seed: g.seed, start: g.field.start, open: bits(g.open), pins: bits(g.pins), state: g.state, hit: g.hit, ms: Math.round(g.ms), hints: g.hints } : null);
+const pack = (g) => (g.field ? { seed: g.seed, start: g.field.start, open: bits(g.open), pins: bits(g.pins), state: g.state, hit: g.hit, ms: Math.round(g.ms), hints: g.hints, tries: g.tries } : null);
 
 // A saved game, or null if it doesn't fit its field (edited, damaged, or from another version).
 function unpack(mode, s) {
@@ -295,11 +305,11 @@ function unpack(mode, s) {
   const ok = (v) => typeof v === 'string' && v.length === n && /^[01]+$/.test(v);
   const whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
   if (!size || !s || typeof s !== 'object' || typeof s.seed !== 'string' || s.seed.length > 60 || !whole(s.start, 0, n - 1) || !ok(s.open) || !ok(s.pins)) return null;
-  if (!whole(s.ms, 0, 1e9) || !whole(s.hints, 0, 1e6) || !whole(s.hit, -1, n - 1) || !['ready', 'playing', 'won', 'lost'].includes(s.state)) return null;
+  if (!whole(s.ms, 0, 1e9) || !whole(s.hints, 0, 1e6) || !whole(s.tries, 1, 1e6) || !whole(s.hit, -1, n - 1) || !['ready', 'playing', 'won', 'lost'].includes(s.state)) return null;
   const g = newGame(mode, s.seed, s.start);
   g.open = Uint8Array.from(s.open, Number);
   g.pins = Uint8Array.from(s.pins, Number);
-  Object.assign(g, { state: s.state, hit: s.hit, ms: s.ms, hints: s.hints });
+  Object.assign(g, { state: s.state, hit: s.hit, ms: s.ms, hints: s.hints, tries: s.tries });
   let covered = 0;
   for (let i = 0; i < n; i++) {
     if (g.open[i] && (g.field.isMine[i] || g.pins[i])) return null;
@@ -314,7 +324,7 @@ const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) 
 // Days in a row with the daily field cleared. Days are YYYY-MM-DD; clearing the same day twice counts once.
 const dayNumber = (day) => Math.round(Date.parse(`${day}T00:00:00Z`) / 86400000);
 function addToStreak(streak, day) {
-  if (streak?.last === day) return streak;
+  if (streak && streak.last >= day) return streak;
   const next = streak && dayNumber(day) - dayNumber(streak.last) === 1;
   return { last: day, count: next ? streak.count + 1 : 1 };
 }
@@ -368,7 +378,8 @@ const TEXT = {
   won: (g) => `Field clear in ${clock(g.ms)}${g.hints ? `, ${g.hints} hint${g.hints > 1 ? 's' : ''}` : ''}`,
   lost: 'That was a mine.',
   hint: 'Ringed tile is safe. See the marked numbers.',
-  hintTotal: 'Ringed tile is safe. Count the mines left.',
+  hintTotal: 'Ringed tile is safe. Count all the mines left.',
+  hintBoth: 'Ringed tile is safe. Use the mark and mines left.',
   needDig: 'Dig a tile first.',
 };
 
@@ -400,6 +411,7 @@ function load(mode, g) {
   setTool('dig');
   fit(); startClock(); save(); refresh();
 }
+const replay = () => (game.mode === 'daily' && game.seed !== dailySeed(dayKey()) ? dailyGame(dayKey()) : again(game)); // past midnight, Today moves on
 const freshGame = (mode) => newGame(mode, `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
 function fit() {
@@ -498,7 +510,7 @@ function act(i, how) {
   }
   if (game.state === 'won') {
     if (game.mode === 'daily') store.streak = addToStreak(store.streak, game.seed.slice(dailySeed('').length));
-    else if (!game.hints && game.ms < (store.best[game.mode] ?? Infinity)) store.best[game.mode] = Math.max(1, Math.round(game.ms));
+    else if (!game.hints && game.tries === 1 && game.ms < (store.best[game.mode] ?? Infinity)) store.best[game.mode] = Math.max(1, Math.round(game.ms));
   }
   save(); refresh();
 }
@@ -509,8 +521,10 @@ const at = (e) => {
   return x >= 0 && y >= 0 && x < game.size.cols && y < game.size.rows ? y * game.size.cols + x : -1;
 };
 const endPress = () => { clearTimeout(press?.timer); press = null; };
+let pointer = ''; // a touch hold also raises contextmenu on some phones: only a mouse's counts
 canvas.addEventListener('pointerdown', (e) => {
-  if (press || e.button > 0) { endPress(); return; } // a second finger cancels
+  pointer = e.pointerType;
+  if (press || e.button > 0 || e.ctrlKey) { endPress(); return; } // a second finger cancels
   const i = at(e);
   if (i < 0) return;
   cursor = -1;
@@ -519,7 +533,7 @@ canvas.addEventListener('pointerdown', (e) => {
 addEventListener('pointermove', (e) => { if (press?.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > UI.moveCancelPx) endPress(); });
 addEventListener('pointerup', (e) => { if (press?.id === e.pointerId) { const { i } = press; endPress(); act(i, tool); } });
 addEventListener('pointercancel', endPress);
-canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); if (e.pointerType !== 'touch' && e.button === 2) { const i = at(e); if (i >= 0) act(i, 'pin'); } });
+canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); if (pointer === 'mouse') { const i = at(e); if (i >= 0) act(i, 'pin'); } });
 canvas.addEventListener('keydown', (e) => {
   const { cols, rows } = game.size, step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   const key = e.key.toLowerCase();
@@ -544,7 +558,7 @@ $('hint').addEventListener('click', () => {
   shown = hint(game);
   if (!shown) { refresh(game.field ? undefined : TEXT.needDig); return; }
   hintTimer = setTimeout(() => { clearHint(); refresh(); }, UI.hintMs);
-  save(); refresh(shown.why.length ? TEXT.hint : TEXT.hintTotal);
+  save(); refresh(!shown.total ? TEXT.hint : shown.why.length ? TEXT.hintBoth : TEXT.hintTotal);
 });
 $('new').addEventListener('click', () => {
   if (game.state === 'playing' && !sureTimer) { // a second tap confirms, so a slip doesn't lose the field
@@ -552,12 +566,12 @@ $('new').addEventListener('click', () => {
     sureTimer = setTimeout(() => { sureTimer = 0; refresh(); }, UI.sureMs);
     return;
   }
-  load(game.mode, game.mode === 'daily' ? again(game) : freshGame(game.mode));
+  load(game.mode, game.mode === 'daily' ? replay() : freshGame(game.mode));
 });
-$('retry').addEventListener('click', () => load(game.mode, again(game)));
+$('retry').addEventListener('click', () => load(game.mode, replay()));
 $('next').addEventListener('click', () => (game.mode === 'daily' ? load('medium') : load(game.mode, freshGame(game.mode))));
 $('share').addEventListener('click', async () => {
-  const text = `Clear Field, ${game.seed.slice(dailySeed('').length)}: ${clock(game.ms)}, ${game.hints || 'no'} hint${game.hints === 1 ? '' : 's'}`;
+  const text = `Clear Field, ${game.seed.slice(dailySeed('').length)}: ${clock(game.ms)}, ${game.hints || 'no'} hint${game.hints === 1 ? '' : 's'}${game.tries > 1 ? `, try ${game.tries}` : ''}`;
   try {
     if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); refresh('Result copied'); }
   } catch (e) { if (e?.name !== 'AbortError') refresh('Sharing isn\'t available here'); }

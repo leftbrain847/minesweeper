@@ -50,10 +50,11 @@ export function spread(field, open, from) {
 }
 
 // One round of reasoning from what is visible: open numbers, and mines already worked out. Reads `near` only where a
-// tile is open. Returns Maps of tile -> the numbers that show it. Simplest rule first:
+// tile is open. Returns Maps of tile -> the numbers that show it (TOTAL stands for the mine total). Simplest rule first:
 //   1. a number is used up, or has exactly enough covered tiles left (the mine total counts as a number too)
 //   2. two numbers compared: if B needs as many more mines than A as it has tiles of its own, those are mines and A's own tiles are safe
 //   3. the same comparison against the mine total
+export const TOTAL = -1;
 export function reason(field, open, known) {
   const { cols, rows, mines } = field, near = neighbours(cols, rows), n = cols * rows;
   const safe = new Map(), mine = new Map();
@@ -73,7 +74,7 @@ export function reason(field, open, known) {
     else if (r.left === r.cells.length) mark(mine, r.cells, why);
   };
   for (const [i, r] of rule) simple(r, [i]);
-  simple(all, []);
+  simple(all, [TOTAL]);
   if (found()) return { safe, mine };
   const compare = (a, b, why) => {
     const bOnly = b.cells.filter((c) => !a.cells.includes(c));
@@ -89,7 +90,7 @@ export function reason(field, open, known) {
     }
   }
   if (found()) return { safe, mine };
-  for (const [i, r] of rule) { compare(all, r, [i]); compare(r, all, [i]); }
+  for (const [i, r] of rule) { compare(all, r, [i, TOTAL]); compare(r, all, [i, TOTAL]); }
   return { safe, mine };
 }
 
@@ -98,7 +99,7 @@ export function nextSafe(field, open) {
   const known = new Uint8Array(field.cols * field.rows);
   for (;;) {
     const { safe, mine } = reason(field, open, known);
-    if (safe.size) { const [tile, why] = safe.entries().next().value; return { tile, why }; }
+    if (safe.size) { const [tile, why] = safe.entries().next().value; return { tile, why: why.filter((w) => w !== TOTAL), total: why.includes(TOTAL) }; }
     if (!mine.size) return null;
     for (const c of mine.keys()) known[c] = 1;
   }

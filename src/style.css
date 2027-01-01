@@ -34,3 +34,10 @@ dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; color: var(--ink)
 dialog::backdrop { background: rgba(0, 0, 0, .45); }
 dialog h2 { margin: 0 0 8px; font-size: 20px; } dialog p { margin: 0; } dialog ul { margin: 12px 0 18px; padding-left: 20px; } dialog li { margin: 6px 0; }
 dialog button { width: 100%; }
+/* Phone on its side: the field takes the full height on the left, everything else sits on the right. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app { max-width: 900px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); grid-template-rows: repeat(4, auto) 1fr; column-gap: 20px; padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+  .app > * { grid-column: 2; }
+  .stage { grid-column: 1; grid-row: 1 / -1; }
+  .bar { align-self: end; }
+}
