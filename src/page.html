@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Clear Field</title>
+<meta name="description" content="A minesweeper-style puzzle where you never have to guess. A new shared field every day.">
+<style>
+/*STYLE*/
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="top"><h1>Clear Field</h1><button class="quiet" id="help-open" type="button">How to play</button></header>
+  <section class="seg" id="modes" aria-label="Field"></section>
+  <section class="stats">
+    <div><span>Mines left</span><b id="left">0</b></div>
+    <div><span>Time</span><b id="time">0:00</b></div>
+    <div><span id="third-label">Streak</span><b id="third">0</b></div>
+  </section>
+  <p class="status" id="status" role="status"></p>
+  <section class="stage" id="stage"><canvas id="board" tabindex="0" role="application"></canvas></section>
+  <section class="bar" id="tools">
+    <div class="seg two"><button type="button" id="dig" aria-pressed="true">Dig</button><button type="button" id="pin" aria-pressed="false">Pin</button></div>
+    <button type="button" id="hint">Hint</button>
+    <button type="button" id="new">New</button>
+  </section>
+  <section class="bar result" id="result" hidden>
+    <button type="button" class="main" id="retry">Try again</button>
+    <button type="button" class="main" id="share">Share</button>
+    <button type="button" id="next">New board</button>
+  </section>
+</main>
+<dialog id="help" aria-labelledby="help-title">
+  <h2 id="help-title">How to play</h2>
+  <p>Open every tile that isn't a mine. A number counts the mines touching that tile, corners included.</p>
+  <ul>
+    <li><b>Tap</b> to dig. <b>Hold</b> to pin a tile you think is a mine.</li>
+    <li>Tap a number that has all its pins to dig everything else around it.</li>
+    <li><b>You never have to guess.</b> Every field can be cleared by reasoning alone.</li>
+    <li><b>Hint</b> rings a tile you can work out is safe. Best times count first tries without hints.</li>
+    <li><b>Today</b> is the same field for everyone, new each day.</li>
+  </ul>
+  <form method="dialog"><button class="main">Got it</button></form>
+</dialog>
+<script>
+/*SCRIPT*/
+</script>
+</body>
+</html>
