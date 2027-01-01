@@ -1,21 +1,28 @@
-# PROJECT_NAME
+# Clear Field
 
-One line: what this does and who it's for.
+A minesweeper-style puzzle in one self-contained page, built so you never have to guess.
+
+- Every board is checked by a solver before you see it: reasoning alone clears it.
+- **Today** is one shared board a day, the same for everyone, with a streak. Small, Medium and Large are endless.
+- **Hint** rings a tile you can work out is safe and marks the numbers to look at. It only uses what you can see.
+- Tap to dig, hold (or right-click, or F) to pin, tap a satisfied number to dig around it. Games are saved on the device.
 
 ## Run
 ```
-# exact commands from a clean clone
+node scripts/build.mjs        # writes dist/clear-field.html and demo/tile.html (Node 22+, no dependencies)
 ```
+Open `dist/clear-field.html` in any browser. Nothing is loaded or sent.
 
 ## Test
 ```
-# exact test command (CI runs the same thing)
+node --test
 ```
 
 ## Deployed
-- Live: (link)
-- Day snapshot: `YYYY-MM-DD - Project` (frozen; never edited)
-- Living version: `live/Project.html` (updated by every later change)
+- Live: https://leftbrain847.github.io/november_sprint/2026-12-31-clear-field.html (after the first refresh)
+- Day snapshot: `snapshots/2026-12-31 - Clear Field.html` (public) (frozen; never edited)
+- Living version: none yet; the first later change creates `live/Clear Field.html`
+- Homepage picture and clip: `demo/tile.html`, the same page playing one fixed board, played by `demo/clip.json`
 
 ## Ship a sprint day
 Set `project` in `sprint.config.json`, then freeze the day's page:
